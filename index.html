@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Hollow Knight Mini Game</title>
+  <style>
+    body { background: #222; color: #eee; font-family: monospace; margin: 0; padding: 0; }
+    #game { max-width: 700px; margin: 32px auto; background: #333; border-radius: 8px; padding: 24px; }
+    #output { white-space: pre-wrap; min-height: 250px; }
+    input, button { font-size: 1rem; }
+    #inputRow { margin-top: 1em; }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <h1>Hollow Knight Mini Game</h1>
+    <div id="output"></div>
+    <div id="inputRow">
+      <input id="input" autocomplete="off" placeholder="Type a number or command..." />
+      <button onclick="submitInput()">Submit</button>
+    </div>
+  </div>
+  <script>
+    // --- Game Data ---
+    const BOSSES = [
+      { name: "False Knight", health: 30, attack: 5 },
+      { name: "Hornet", health: 25, attack: 7 },
+      { name: "Dung Defender", health: 40, attack: 4 },
+      { name: "Soul Master", health: 35, attack: 6 },
+      { name: "Grimm", health: 45, attack: 8 }
+    ];
+    const CHARMS = [
+      { name: "Quick Slash", effect: "extra attack", bonus: 3 },
+      { name: "Long Nail", effect: "range up", bonus: 0 },
+      { name: "Fragile Heart", effect: "health up", bonus: 10 }
+    ];
+    const NIL_UPGRADES = [
+      { name: "Empty Shell", effect: "no effect" },
+      { name: "Cursed Mark", effect: "max health -5" }
+    ];
+    const ABILITIES = [
+      { name: "Heal", effect: "restore health", amount: 10, uses: 2 },
+      { name: "Double Strike", effect: "double attack", uses: 1 }
+    ];
+
+    // --- Game Logic ---
+    let gameState = {
+      knight: {
+        maxHealth: 30,
+        health: 30,
+        charms: [],
+        upgrades: [],
+        abilities: { Heal: 2, "Double Strike": 1 }
+      },
+      bossIndex: 0,
+      phase: "start", // can be: start, boss, choose-ability, player-attack, boss-attack, victory, defeat
+      bossHp: 0,
+      lastMsg: ""
+    };
+
+    function startGame() {
+      // Equip charm and upgrade
+      let charm = randomElem(CHARMS);
+      let upgrade = randomElem(NIL_UPGRADES);
+      gameState.knight.charms.push(charm);
+      if (charm.effect === "health up") {
+        gameState.knight.maxHealth += charm.bonus;
+        gameState.knight.health = gameState.knight.maxHealth;
+      }
+      gameState.knight.upgrades.push(upgrade);
+      if (upgrade.effect === "max health -5") {
+        gameState.knight.maxHealth -= 5;
+        if (gameState.knight.health > gameState.knight.maxHealth)
+          gameState.knight.health = gameState.knight.maxHealth;
+      }
+      gameState.bossIndex = 0;
+      gameState.phase = "boss";
+      gameState.bossHp = BOSSES[gameState.bossIndex].health;
+      print(`Welcome, Knight!\nYou equipped charm: ${charm.name} (${charm.effect})\nYou received upgrade: ${upgrade.name} (${upgrade.effect})`);
+      setTimeout(showBoss, 1000);
+    }
+
+    function showBoss() {
+      let boss = BOSSES[gameState.bossIndex];
+      print(`\nBoss #${gameState.bossIndex + 1}: ${boss.name} (HP: ${gameState.bossHp})\nYour HP: ${gameState.knight.health}/${gameState.knight.maxHealth}\n---\nType 1 to Fight\nType 2 for Abilities`);
+      gameState.phase = "choose";
+    }
+
+    function submitInput() {
+      let val = document.getElementById('input').value.trim();
+      document.getElementById('input').value = "";
+      if (gameState.phase === "choose") {
+        if (val === "1") {
+          gameState.phase = "player-attack";
+          playerAttack(false);
+        } else if (val === "2") {
+          gameState.phase = "choose-ability";
+          printAbilities();
+        } else {
+          print("Invalid choice. Type 1 to fight, 2 for abilities.");
+        }
+      } else if (gameState.phase === "choose-ability") {
+        if (val === "0") {
+          gameState.phase = "player-attack";
+          playerAttack(false);
+        } else if (val === "1" || val === "2") {
+          useAbility(parseInt(val));
+        } else {
+          print("Invalid. Type 1 for Heal, 2 for Double Strike, 0 to skip.");
+        }
+      } else if (gameState.phase === "victory" || gameState.phase === "defeat") {
+        startGame();
+      }
+    }
+
+    function playerAttack(doubleStrike) {
+      let bonus = 0;
+      for (let c of gameState.knight.charms)
+        if (c.effect === "extra attack") bonus += c.bonus;
+      let dmg = 5 + bonus;
+      if (doubleStrike) dmg *= 2;
+      gameState.bossHp -= dmg;
+      let boss = BOSSES[gameState.bossIndex];
+      print(`You hit ${boss.name} for ${dmg} damage. Boss HP: ${Math.max(gameState.bossHp,0)}`);
+      if (gameState.bossHp <= 0) {
+        print(`You defeated ${boss.name}!`);
+        gameState.bossIndex++;
+        if (gameState.bossIndex >= BOSSES.length) {
+          print("\nYou defeated all bosses! Victory!\n(Type anything to restart)");
+          gameState.phase = "victory";
+        } else {
+          // Heal a bit
+          gameState.knight.health = Math.min(gameState.knight.maxHealth, gameState.knight.health + 5);
+          gameState.bossHp = BOSSES[gameState.bossIndex].health;
+          setTimeout(showBoss, 1000);
+        }
+      } else {
+        setTimeout(bossAttack, 1000);
+      }
+    }
+
+    function bossAttack() {
+      let boss = BOSSES[gameState.bossIndex];
+      gameState.knight.health -= boss.attack;
+      print(`${boss.name} hits you for ${boss.attack} damage. Your HP: ${Math.max(gameState.knight.health,0)}`);
+      if (gameState.knight.health <= 0) {
+        print("\nYou have been defeated!\n(Type anything to restart)");
+        gameState.phase = "defeat";
+      } else {
+        setTimeout(showBoss, 1000);
+      }
+    }
+
+    function printAbilities() {
+      let healUses = gameState.knight.abilities.Heal;
+      let dsUses = gameState.knight.abilities["Double Strike"];
+      print(`Abilities:\n1. Heal (restore 10 HP) - Uses left: ${healUses}\n2. Double Strike (double attack) - Uses left: ${dsUses}\n0. Skip`);
+    }
+
+    function useAbility(num) {
+      if (num === 1 && gameState.knight.abilities.Heal > 0) {
+        gameState.knight.abilities.Heal--;
+        gameState.knight.health = Math.min(gameState.knight.maxHealth, gameState.knight.health + 10);
+        print(`You heal for 10 HP. Your HP: ${gameState.knight.health}`);
+        setTimeout(() => playerAttack(false), 1000);
+      } else if (num === 2 && gameState.knight.abilities["Double Strike"] > 0) {
+        gameState.knight.abilities["Double Strike"]--;
+        print("You use Double Strike!");
+        setTimeout(() => playerAttack(true), 1000);
+      } else if (num === 0) {
+        gameState.phase = "player-attack";
+        playerAttack(false);
+      } else {
+        print("No uses left for that ability or invalid selection.");
+        printAbilities();
+      }
+    }
+
+    function print(msg) {
+      let output = document.getElementById('output');
+      output.textContent += "\n" + msg;
+      output.scrollTop = output.scrollHeight;
+    }
+    function randomElem(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+    // --- Input event handler ---
+    document.getElementById('input').addEventListener('keydown', function (e) {
+      if (e.key === "Enter") submitInput();
+    });
+
+    // --- Start Game ---
+    startGame();
+  </script>
+</body>
+</html>
